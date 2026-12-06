@@ -1,0 +1,45 @@
+name: Build MoussaBridge Android APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project zip
+        run: |
+          Z=$(ls MoussaBridge-Android*.zip 2>/dev/null | head -1 || true)
+          if [ -z "$Z" ]; then echo "::error::ارفع ملف MoussaBridge-Android.zip في الصفحة الرئيسية للمستودع"; exit 1; fi
+          mkdir work && unzip -q -o "$Z" -d work
+          B=$(find work -name build-android.sh | head -1)
+          echo "SRC=$(cd "$(dirname "$B")/.." && pwd)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Android APK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          bash "$SRC/build/build-android.sh"
+
+      - name: Publish release with download link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="bridge-apk-${{ github.run_number }}"
+          gh release create "$TAG" "$SRC/out/MoussaBridge.apk" \
+            --repo "${{ github.repository }}" --title "bridge-apk $TAG" \
+            --notes "تصميم المستشار محمد موسى - تطبيق الأندرويد"
+          {
+            echo "### رابط التحميل"
+            echo "- الأندرويد: https://github.com/${{ github.repository }}/releases/download/$TAG/MoussaBridge.apk"
+          } >> "$GITHUB_STEP_SUMMARY"
